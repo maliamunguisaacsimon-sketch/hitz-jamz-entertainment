@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Hitz Jamz</string>
+    <string name="brand_full_name">HITZ JAMZ ENTERTAINMENT</string>
+    <string name="brand_tagline">Your Number One Home of African Music</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="whatsapp_channel_url">https://whatsapp.com/channel/0029VaHitzJamzEntertainment</string>
+    <string name="whatsapp_cta">Join WhatsApp Channel</string>
+    <string name="rights_declaration">I confirm I hold the necessary rights and distribution permissions for this upload.</string>
+    <string name="adsense_badge">Google AdSense • Sponsored</string>
+</resources>

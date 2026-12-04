@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         'email' in request.auth.token &&
+         request.auth.token.email == 'maliamunguisaacsimon@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidMediaType(val) {
+      return val in ['SONG', 'ALBUM_EP', 'DJ_MIXTAPE', 'MUSIC_VIDEO'];
+    }
+
+    function isValidTrack(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.artistName is string && data.artistName.size() >= 1 && data.artistName.size() <= 100 &&
+             data.description is string && data.description.size() <= 1500 &&
+             data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 128 &&
+             data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60 &&
+             isValidMediaType(data.mediaType) &&
+             data.coverUrl is string && data.coverUrl.size() <= 1000 &&
+             data.audioUrl is string && data.audioUrl.size() <= 1000 &&
+             data.videoUrl is string && data.videoUrl.size() <= 1000 &&
+             data.releaseDateLabel is string && data.releaseDateLabel.size() >= 1 && data.releaseDateLabel.size() <= 40 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 36000 &&
+             data.playCount is int && data.playCount >= 0 &&
+             data.downloadCount is int && data.downloadCount >= 0 &&
+             data.trending is bool &&
+             data.featuredArtist is bool &&
+             data.sponsored is bool &&
+             data.published is bool &&
+             data.rightsConfirmed is bool &&
+             data.rightsConfirmed == true &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidComment(data) {
+      return data.trackId is string && isValidId(data.trackId) &&
+             data.trackTitle is string && data.trackTitle.size() >= 1 && data.trackTitle.size() <= 120 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.approved is bool;
+    }
+
+    function isValidPlacement(val) {
+      return val in ['BANNER_TOP', 'LISTING_NATIVE', 'ADSENSE_UNIT', 'SPONSORED_PROMO'];
+    }
+
+    function isValidAd(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.subtitle is string && data.subtitle.size() <= 240 &&
+             isValidPlacement(data.placement) &&
+             data.ctaLabel is string && data.ctaLabel.size() >= 1 && data.ctaLabel.size() <= 40 &&
+             data.targetUrl is string && data.targetUrl.size() <= 1000 &&
+             data.imageUrl is string && data.imageUrl.size() <= 1000 &&
+             data.adUnitCode is string && data.adUnitCode.size() <= 120 &&
+             data.active is bool &&
+             data.impressions is int && data.impressions >= 0 &&
+             data.clicks is int && data.clicks >= 0 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidTrafficEvent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.eventType in ['PAGE_VIEW', 'PLAY', 'DOWNLOAD', 'SEARCH'] &&
+             data.trackId is string && data.trackId.size() <= 128 &&
+             data.label is string && data.label.size() <= 120;
+    }
+
+    function isValidAdminMember(data) {
+      return data.role in ['SUPER_ADMIN', 'EDITOR'] &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             data.favoriteTrackIds is list && data.favoriteTrackIds.size() <= 100 &&
+             (data.favoriteTrackIds.size() == 0 || data.favoriteTrackIds[0] is string);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Categories
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(categoryId) &&
+                       isValidCategory(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'slug', 'sortOrder', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'slug', 'sortOrder', 'description', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(categoryId) &&
+                       isValidCategory(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'sortOrder', 'description', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // 2. Tracks (Songs, Albums/EPs, DJ Mixtapes, Music Videos)
+    match /tracks/{trackId} {
+      allow get: if isSignedIn() && isValidId(trackId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(trackId) &&
+                       isValidTrack(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       exists(/databases/$(database)/documents/categories/$(incoming().categoryId)) &&
+                       incoming().keys().hasAll([
+                         'title', 'artistName', 'description', 'categoryId', 'categoryName',
+                         'mediaType', 'coverUrl', 'audioUrl', 'videoUrl', 'releaseDateLabel',
+                         'durationSeconds', 'playCount', 'downloadCount', 'trending',
+                         'featuredArtist', 'sponsored', 'published', 'rightsConfirmed',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'artistName', 'description', 'categoryId', 'categoryName',
+                         'mediaType', 'coverUrl', 'audioUrl', 'videoUrl', 'releaseDateLabel',
+                         'durationSeconds', 'playCount', 'downloadCount', 'trending',
+                         'featuredArtist', 'sponsored', 'published', 'rightsConfirmed',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(trackId) &&
+                       isValidTrack(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'artistName', 'description', 'categoryId', 'categoryName',
+                             'mediaType', 'coverUrl', 'audioUrl', 'videoUrl', 'releaseDateLabel',
+                             'durationSeconds', 'trending', 'featuredArtist', 'sponsored',
+                             'published', 'rightsConfirmed', 'updatedAt'
+                           ])
+                         ) || (
+                           existing().published == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['playCount', 'downloadCount', 'updatedAt']) &&
+                           incoming().playCount >= existing().playCount &&
+                           incoming().playCount <= existing().playCount + 1 &&
+                           incoming().downloadCount >= existing().downloadCount &&
+                           incoming().downloadCount <= existing().downloadCount + 1
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(trackId);
+    }
+
+    // 3. Comments
+    match /comments/{commentId} {
+      allow get: if isSignedIn() && isValidId(commentId) && (existing().approved == true || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().approved == true || existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(commentId) &&
+                       isValidComment(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().approved == true &&
+                       exists(/databases/$(database)/documents/tracks/$(incoming().trackId)) &&
+                       incoming().keys().hasAll(['trackId', 'trackTitle', 'userId', 'authorName', 'text', 'approved', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['trackId', 'trackTitle', 'userId', 'authorName', 'text', 'approved', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(commentId) &&
+                       isValidComment(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().trackId == existing().trackId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'approved', 'updatedAt'])) ||
+                         (request.auth.uid == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(commentId) && (isAdmin() || existing().userId == request.auth.uid);
+    }
+
+    // 4. Advertisements & Google AdSense Units
+    match /ads/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(adId) &&
+                       isValidAd(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'subtitle', 'placement', 'ctaLabel', 'targetUrl',
+                         'imageUrl', 'adUnitCode', 'active', 'impressions', 'clicks',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'subtitle', 'placement', 'ctaLabel', 'targetUrl',
+                         'imageUrl', 'adUnitCode', 'active', 'impressions', 'clicks',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(adId) &&
+                       isValidAd(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'subtitle', 'placement', 'ctaLabel', 'targetUrl',
+                             'imageUrl', 'adUnitCode', 'active', 'updatedAt'
+                           ])
+                         ) || (
+                           existing().active == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks', 'updatedAt']) &&
+                           incoming().impressions >= existing().impressions &&
+                           incoming().impressions <= existing().impressions + 1 &&
+                           incoming().clicks >= existing().clicks &&
+                           incoming().clicks <= existing().clicks + 1
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    // 5. Traffic Analytics Events
+    match /traffic_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       isValidTrafficEvent(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'eventType', 'trackId', 'label', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'eventType', 'trackId', 'label', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update, delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // 6. Admins Directory
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       isValidAdminMember(incoming()) &&
+                       incoming().addedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['role', 'displayName', 'addedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['role', 'displayName', 'addedBy', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       isValidAdminMember(incoming()) &&
+                       incoming().addedBy == existing().addedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 7. User Profiles & Favorites
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'favoriteTrackIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'favoriteTrackIds', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'favoriteTrackIds', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+  }
+}

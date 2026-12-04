@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "Music category managed by administrators for catalog browsing.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Category display name" },
+        "slug": { "type": "string", "description": "URL-friendly category slug" },
+        "sortOrder": { "type": "integer", "description": "Display sort priority" },
+        "description": { "type": "string", "description": "Optional category tagline" },
+        "createdBy": { "type": "string", "description": "Admin UID who created this category" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["name", "slug", "sortOrder", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Track": {
+      "title": "Track",
+      "description": "Published or draft song, album/EP, DJ mixtape, or music video.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "artistName": { "type": "string" },
+        "description": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["SONG", "ALBUM_EP", "DJ_MIXTAPE", "MUSIC_VIDEO"] },
+        "coverUrl": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "releaseDateLabel": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "playCount": { "type": "integer" },
+        "downloadCount": { "type": "integer" },
+        "trending": { "type": "boolean" },
+        "featuredArtist": { "type": "boolean" },
+        "sponsored": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "rightsConfirmed": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "artistName", "description", "categoryId", "categoryName",
+        "mediaType", "coverUrl", "audioUrl", "videoUrl", "releaseDateLabel",
+        "durationSeconds", "playCount", "downloadCount", "trending",
+        "featuredArtist", "sponsored", "published", "rightsConfirmed",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "User comment on a music release or video.",
+      "type": "object",
+      "properties": {
+        "trackId": { "type": "string" },
+        "trackTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackId", "trackTitle", "userId", "authorName", "text", "approved", "createdAt", "updatedAt"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "Banner, native listing, AdSense unit, or sponsored music promotion.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "placement": { "type": "string", "enum": ["BANNER_TOP", "LISTING_NATIVE", "ADSENSE_UNIT", "SPONSORED_PROMO"] },
+        "ctaLabel": { "type": "string" },
+        "targetUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "adUnitCode": { "type": "string" },
+        "active": { "type": "boolean" },
+        "impressions": { "type": "integer" },
+        "clicks": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "subtitle", "placement", "ctaLabel", "targetUrl",
+        "imageUrl", "adUnitCode", "active", "impressions", "clicks",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "TrafficEvent": {
+      "title": "TrafficEvent",
+      "description": "Real-time stream, download, search, or view analytics event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["PAGE_VIEW", "PLAY", "DOWNLOAD", "SEARCH"] },
+        "trackId": { "type": "string" },
+        "label": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventType", "trackId", "label", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized administrator role document.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "EDITOR"] },
+        "displayName": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "displayName", "addedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Listener profile and favorite track IDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "favoriteTrackIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "favoriteTrackIds", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Music platform categories managed by admins."
+    },
+    "/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/Track" },
+      "description": "Songs, albums/EPs, DJ mixtapes, and music videos."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Listener comments with admin moderation."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/Advertisement" },
+      "description": "Banner, native listing, AdSense, and sponsored promo units."
+    },
+    "/traffic_events/{eventId}": {
+      "schema": { "$ref": "#/entities/TrafficEvent" },
+      "description": "Plays, downloads, searches, and view analytics events."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin role directory."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and favorites."
+    }
+  }
+}

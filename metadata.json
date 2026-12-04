@@ -1,0 +1,6 @@
+{
+  "name": "Hitz Jamz",
+  "description": "HITZ JAMZ ENTERTAINMENT — African music streaming, MP3 downloads, DJ mixtapes, music videos, and creator admin hub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
